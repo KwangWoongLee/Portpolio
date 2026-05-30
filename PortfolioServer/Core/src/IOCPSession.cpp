@@ -1,6 +1,7 @@
 #include "CorePch.h"
 #include "IOCPSession.h"
 
+#include "DisconnectLogger.h"
 #include "IOCPSessionManager.h"
 #include "PacketTask.h"
 #include "SocketUtil.h"
@@ -39,26 +40,6 @@ void IOCPSession::Dispatch(Overlapped const* iocpEvent, uint32_t const numOfByte
     }
 }
 
-namespace
-{
-    char const* DisconnectReasonToString(EDisconnectReason const reason)
-    {
-        switch (reason)
-        {
-            case EDisconnectReason::None: return "None";
-            case EDisconnectReason::ExplicitCall: return "ExplicitCall";
-            case EDisconnectReason::RecvZero: return "RecvZero";
-            case EDisconnectReason::SendZero: return "SendZero";
-            case EDisconnectReason::RecvOverflow: return "RecvOverflow";
-            case EDisconnectReason::HandleError: return "HandleError";
-            case EDisconnectReason::InvalidState: return "InvalidState";
-            case EDisconnectReason::SendOverflow: return "SendOverflow";
-            case EDisconnectReason::InvalidOperation: return "InvalidOperation";
-        }
-        return "Unknown";
-    }
-}
-
 void IOCPSession::Disconnect(EDisconnectReason const reason)
 {
     auto expected = EIOCPSessionState::Connected;
@@ -67,16 +48,13 @@ void IOCPSession::Disconnect(EDisconnectReason const reason)
         return;
     }
 
-    static std::atomic<int> disconnectLogCount{ 0 };
-    auto const currentCount = disconnectLogCount.fetch_add(1);
-    if (currentCount < 50)
+    Metrics::OnDisconnect();
+    if (EDisconnectReason::SendOverflow == reason)
     {
-        std::cout << "[IOCPSession:" << _sessionId << "] Disconnect reason=" << DisconnectReasonToString(reason) << std::endl;
+        Metrics::OnSendOverflow();
     }
-    else if (0 == (currentCount % 200))
-    {
-        std::cout << "[IOCPSession] Disconnect count=" << currentCount << " last reason=" << DisconnectReasonToString(reason) << std::endl;
-    }
+
+    DisconnectLogger::Singleton::GetInstance().Log(_sessionId, reason);
 
     AsyncDisconnect();
 }
@@ -170,6 +148,11 @@ void IOCPSession::OnRecvCompleted(uint32_t const transferred)
 
 void IOCPSession::OnSendCompleted(uint32_t const transferred)
 {
+    if (EIOCPSessionState::Disconnected == _state)
+    {
+        return;
+    }
+
     if (0 == transferred)
     {
         Disconnect(EDisconnectReason::SendZero);
@@ -181,6 +164,7 @@ void IOCPSession::OnSendCompleted(uint32_t const transferred)
         std::scoped_lock lock(_sendMutex);
 
         _sendBuffer.CommitRead(transferred);
+        RemovePendingSendBytes(transferred);
 
         _isSendPending = false;
         if (0 < _sendBuffer.GetReadableSize())
@@ -255,12 +239,14 @@ void IOCPSession::SetConnected()
 
 void IOCPSession::SetDisconnected()
 {
-    if (EIOCPSessionState::Disconnected == _state)
+    auto const previous = _state.exchange(EIOCPSessionState::Disconnected);
+    if (EIOCPSessionState::Disconnected == previous)
     {
         return;
     }
 
-    _state = EIOCPSessionState::Disconnected;
+    ClearPendingSendBytes();
+
     OnDisconnected();
     IOCPSessionManager::Singleton::GetInstance().ReleaseSession(_sessionId);
 }
@@ -274,6 +260,7 @@ void IOCPSession::AsyncDisconnect()
         if (auto const err = WSAGetLastError(); WSA_IO_PENDING != err)
         {
             ObjectPool<Overlapped>::Singleton::GetInstance().Release(disconnectIoEvent);
+            SetDisconnected();
         }
     }
 }
@@ -385,10 +372,44 @@ void IOCPSession::SendLocked(char const* buffer, uint32_t const contentSize)
     ::memcpy(_sendBuffer.GetWritePtr(), buffer, contentSize);
     _sendBuffer.CommitWrite(contentSize);
     Metrics::OnSendBytes(contentSize);
+    AddPendingSendBytes(contentSize);
 
     if (not _isSendPending)
     {
         _isSendPending = true;
         AsyncSend();
+    }
+}
+
+void IOCPSession::AddPendingSendBytes(uint32_t const byteCount)
+{
+    _pendingSendBytes.fetch_add(byteCount, std::memory_order_relaxed);
+    Metrics::OnPendingSendAdd(byteCount);
+}
+
+void IOCPSession::RemovePendingSendBytes(uint32_t const byteCount)
+{
+    auto current = _pendingSendBytes.load(std::memory_order_relaxed);
+    while (current > 0)
+    {
+        auto const removed = (current < byteCount) ? current : byteCount;
+        if (_pendingSendBytes.compare_exchange_weak(
+            current,
+            current - removed,
+            std::memory_order_relaxed,
+            std::memory_order_relaxed))
+        {
+            Metrics::OnPendingSendSub(removed);
+            return;
+        }
+    }
+}
+
+void IOCPSession::ClearPendingSendBytes()
+{
+    auto const pending = _pendingSendBytes.exchange(0, std::memory_order_relaxed);
+    if (pending > 0)
+    {
+        Metrics::OnPendingSendSub(pending);
     }
 }

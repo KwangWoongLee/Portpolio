@@ -112,6 +112,9 @@ private:
 
     void SendLocked(char const* buffer, uint32_t const contentSize);
     void FlushPendingStreamLocked();
+    void AddPendingSendBytes(uint32_t byteCount);
+    void RemovePendingSendBytes(uint32_t byteCount);
+    void ClearPendingSendBytes();
 
     void OnConnectCompleted();
     void OnDisconnectCompleted();
@@ -132,4 +135,5 @@ private:
     Stream _pendingStream;
     bool _hasPendingStream{};
     bool _isSendPending{};
+    std::atomic<uint32_t> _pendingSendBytes{};
 };
