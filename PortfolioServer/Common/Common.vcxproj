@@ -71,6 +71,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="include\Actor.h" />
+    <ClInclude Include="include\CharacterTypes.h" />
     <ClInclude Include="include\ActorPost.h" />
     <ClInclude Include="include\ActorTask.h" />
     <ClInclude Include="include\CmsManager.h" />
