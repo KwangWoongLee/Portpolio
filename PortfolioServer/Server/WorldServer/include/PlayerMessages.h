@@ -46,4 +46,9 @@ namespace PlayerMsg
         SiegeDeclarationId _declarationId{ INVALID_SIEGE_DECLARATION_ID };
         int64_t _costGold{};
     };
+
+    struct PersistenceFailed final
+    {
+        std::string _reason;
+    };
 }

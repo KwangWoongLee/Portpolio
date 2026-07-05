@@ -48,10 +48,9 @@ private:
     void OnMessage(PlayerMsg::Respawn const& msg);
     void OnMessage(PlayerMsg::SiegeDeclarationPaymentRequested const& msg);
     void OnMessage(PlayerMsg::SiegeDeclarationRefundRequested const& msg);
+    void OnMessage(PlayerMsg::PersistenceFailed const& msg);
 
     static int32_t constexpr MAX_HP = 5000;
-
-    class GoldUndoLog;
 
     CharacterId const _characterId;
     std::weak_ptr<IOCPSession> const _session;
