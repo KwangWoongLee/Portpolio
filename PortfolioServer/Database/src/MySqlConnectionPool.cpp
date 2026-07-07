@@ -62,12 +62,6 @@ bool MySqlConnectionPool::Initialize(DbConfig const& config)
         return false;
     }
 
-    if (not config._enabled)
-    {
-        _lastError.clear();
-        return true;
-    }
-
     std::vector<std::unique_ptr<MySqlConnection>> connections;
     connections.reserve(config._connectionCount);
 

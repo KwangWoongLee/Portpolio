@@ -40,8 +40,11 @@ public:
 
     void CancelTimer(TimerId const timerId)
     {
-        std::scoped_lock lock(_mutex);
-        _cancelledIds.insert(timerId);
+        {
+            std::scoped_lock lock(_mutex);
+            _cancelledIds.insert(timerId);
+        }
+        _cv.notify_one();
     }
 
     void Start();

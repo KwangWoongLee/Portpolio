@@ -25,59 +25,63 @@ void TimerManager::TimerThreadFunc()
     while (not _stopped)
     {
         std::vector<TimerEntry> expired;
-        std::vector<TimerEntry> requeue;
 
         {
             std::unique_lock lock(_mutex);
 
-            if (_heap.empty())
+            while (true)
             {
-                _cv.wait(lock, [this]() { return _stopped.load() || not _heap.empty(); });
-
                 if (_stopped)
                 {
                     return;
                 }
-            }
 
-            auto const nextExpire = _heap.top()._expireTime;
-            if (nextExpire > Clock::now())
-            {
-                _cv.wait_until(lock, nextExpire, [this]()
+                while (not _heap.empty() && _cancelledIds.contains(_heap.top()._id))
                 {
-                    return _stopped.load() || (!_heap.empty() && _heap.top()._expireTime <= Clock::now());
-                });
-
-                if (_stopped)
-                {
-                    return;
+                    _cancelledIds.erase(_heap.top()._id);
+                    _heap.pop();
                 }
-            }
 
-            auto const now = Clock::now();
-            while (not _heap.empty() && _heap.top()._expireTime <= now)
-            {
-                auto entry = _heap.top();
-                _heap.pop();
-
-                if (_cancelledIds.contains(entry._id))
+                if (_heap.empty())
                 {
-                    _cancelledIds.erase(entry._id);
+                    _cv.wait(lock, [this]() { return _stopped.load() || not _heap.empty(); });
                     continue;
                 }
 
+                auto const nextExpire = _heap.top()._expireTime;
+                if (nextExpire > Clock::now())
+                {
+                    _cv.wait_until(lock, nextExpire);
+                    continue;
+                }
+
+                break;
+            }
+
+            auto const now = Clock::now();
+            while (not _heap.empty())
+            {
+                if (_cancelledIds.contains(_heap.top()._id))
+                {
+                    _cancelledIds.erase(_heap.top()._id);
+                    _heap.pop();
+                    continue;
+                }
+
+                if (_heap.top()._expireTime > now)
+                {
+                    break;
+                }
+
+                auto entry = _heap.top();
+                _heap.pop();
                 expired.emplace_back(entry);
 
                 if (entry._isRepeat)
                 {
                     entry._expireTime = now + entry._interval;
-                    requeue.emplace_back(std::move(entry));
+                    _heap.push(std::move(entry));
                 }
-            }
-
-            for (auto& entry : requeue)
-            {
-                _heap.push(std::move(entry));
             }
         }
 

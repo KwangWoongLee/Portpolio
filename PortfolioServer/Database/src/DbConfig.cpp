@@ -18,11 +18,6 @@ namespace
         return std::string(value);
     }
 
-    bool ReadEnabled(std::optional<std::string> const& value)
-    {
-        return value and (*value == "1" || *value == "true" || *value == "TRUE");
-    }
-
     template <typename T_VALUE>
     void ReadUnsigned(std::optional<std::string> const& value, T_VALUE& output)
     {
@@ -48,7 +43,6 @@ namespace
 DbConfig DbConfig::FromEnvironment()
 {
     DbConfig config;
-    config._enabled = ReadEnabled(ReadEnvironment("PORTFOLIO_DB_ENABLED"));
 
     if (auto value = ReadEnvironment("PORTFOLIO_DB_HOST"))
     {
@@ -74,11 +68,6 @@ DbConfig DbConfig::FromEnvironment()
 
 bool DbConfig::IsValid() const
 {
-    if (not _enabled)
-    {
-        return true;
-    }
-
     return not _host.empty()
         && 0 != _port
         && not _user.empty()

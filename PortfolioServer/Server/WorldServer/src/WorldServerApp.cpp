@@ -110,15 +110,8 @@ bool WorldServerApp::Init()
         return false;
     }
 
-    if (dbConfig._enabled)
-    {
-        std::cout << "[WorldServer] MySQL ready (connections="
-            << _dbConnectionPool->GetConnectionCount() << ")" << std::endl;
-    }
-    else
-    {
-        std::cout << "[WorldServer] MySQL disabled" << std::endl;
-    }
+    std::cout << "[WorldServer] MySQL ready (connections="
+        << _dbConnectionPool->GetConnectionCount() << ")" << std::endl;
 
     _characterRepository = std::make_shared<MySqlCharacterRepository>(_dbConnectionPool);
     _siegeRewardClaimRepository = std::make_shared<MySqlSiegeRewardClaimRepository>(_dbConnectionPool);
