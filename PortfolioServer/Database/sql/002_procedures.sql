@@ -43,6 +43,11 @@ CREATE PROCEDURE update_character_gold(
     IN p_id BIGINT,
     IN p_gold BIGINT)
 BEGIN
+    IF p_id <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'CHARACTER_ID_INVALID';
+    END IF;
+
     IF p_gold < 0 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'CHARACTER_GOLD_NEGATIVE';

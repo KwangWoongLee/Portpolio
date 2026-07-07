@@ -81,7 +81,6 @@ CharacterLoadResult MySqlCharacterRepository::GetOrCreateCharacter(
 
             hasResultSet = statement->getMoreResults();
         }
-
         if (not profile || not profile->IsValid())
         {
             return {
@@ -106,6 +105,14 @@ CharacterRepositoryResult MySqlCharacterRepository::UpdateGold(
     CharacterId const id,
     int64_t const gold)
 {
+    if (INVALID_CHARACTER_ID == id || gold < 0)
+    {
+        return {
+            ECharacterRepositoryError::InvalidArgument,
+            "invalid character gold update argument",
+        };
+    }
+
     auto lease = _connectionPool->Acquire();
     if (not lease)
     {
